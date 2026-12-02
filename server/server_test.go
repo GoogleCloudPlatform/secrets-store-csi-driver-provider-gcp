@@ -19,11 +19,13 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/GoogleCloudPlatform/secrets-store-csi-driver-provider-gcp/config"
 	"github.com/GoogleCloudPlatform/secrets-store-csi-driver-provider-gcp/vars"
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/gax-go/v2"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/option"
 	"google.golang.org/grpc"
@@ -961,6 +963,337 @@ func TestHandleMountEventParameterManagerRejectedInTPCUniverse(t *testing.T) {
 	if !strings.Contains(err.Error(), `parameter manager is not supported in universe "apis-tpczero.goog"`) {
 		t.Errorf("handleMountEvent() error = %v, want message containing parameter manager is not supported in universe", err)
 	}
+}
+
+func TestHandleMountEventConcurrentRegionalClients(t *testing.T) {
+	conn := mockCombinedConn(
+		t,
+		&mockSecretServer{
+			accessFn: func(ctx context.Context, req *secretmanagerpb.AccessSecretVersionRequest) (*secretmanagerpb.AccessSecretVersionResponse, error) {
+				return &secretmanagerpb.AccessSecretVersionResponse{
+					Name: req.Name,
+					Payload: &secretmanagerpb.SecretPayload{
+						Data: []byte("secret:" + req.Name),
+					},
+				}, nil
+			},
+		},
+		&mockParameterManagerServer{
+			renderFn: func(ctx context.Context, req *parametermanagerpb.RenderParameterVersionRequest) (*parametermanagerpb.RenderParameterVersionResponse, error) {
+				return &parametermanagerpb.RenderParameterVersionResponse{
+					ParameterVersion: req.Name,
+					RenderedPayload:  []byte("param:" + req.Name),
+				}, nil
+			},
+		},
+	)
+
+	preCachedSM := mock(t, &mockSecretServer{
+		accessFn: func(ctx context.Context, req *secretmanagerpb.AccessSecretVersionRequest) (*secretmanagerpb.AccessSecretVersionResponse, error) {
+			return &secretmanagerpb.AccessSecretVersionResponse{
+				Name: req.Name,
+				Payload: &secretmanagerpb.SecretPayload{
+					Data: []byte("secret:" + req.Name),
+				},
+			}, nil
+		},
+	})
+	preCachedPM := mockParameterManagerClient(t, &mockParameterManagerServer{
+		renderFn: func(ctx context.Context, req *parametermanagerpb.RenderParameterVersionRequest) (*parametermanagerpb.RenderParameterVersionResponse, error) {
+			return &parametermanagerpb.RenderParameterVersionResponse{
+				ParameterVersion: req.Name,
+				RenderedPayload:  []byte("param:" + req.Name),
+			}, nil
+		},
+	})
+
+	server := &Server{
+		RegionalSecretClients: map[string]*secretmanager.Client{
+			"us-central1": preCachedSM,
+		},
+		RegionalParameterManagerClients: map[string]*parametermanager.Client{
+			"us-central1": preCachedPM,
+		},
+		ServerClientOptions: []option.ClientOption{
+			option.WithoutAuthentication(),
+			option.WithGRPCConn(conn),
+		},
+	}
+
+	const numGoroutines = 32
+	const numRegions = 12
+
+	start := make(chan struct{})
+	errCh := make(chan error, numGoroutines)
+	var wg sync.WaitGroup
+
+	for i := 0; i < numGoroutines; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			region := "us-central1"
+			if id%4 != 0 {
+				region = fmt.Sprintf("region-%d", id%numRegions)
+			}
+			secretURI := fmt.Sprintf("projects/project/locations/%s/secrets/s-%d/versions/latest", region, id)
+			paramURI := fmt.Sprintf("projects/project/locations/%s/parameters/p-%d/versions/v1", region, id)
+
+			cfg := &config.MountConfig{
+				Secrets: []*config.Secret{
+					{
+						ResourceName: secretURI,
+						FileName:     "secret.txt",
+					},
+					{
+						ResourceName: paramURI,
+						FileName:     "param.txt",
+					},
+				},
+				Permissions: 0644,
+				PodInfo: &config.PodInfo{
+					Namespace: "default",
+					Name:      fmt.Sprintf("pod-%d", id),
+				},
+			}
+
+			<-start
+			resp, err := handleMountEvent(context.Background(), NewFakeCreds(), cfg, server)
+			if err != nil {
+				errCh <- fmt.Errorf("goroutine %d (region %s): handleMountEvent() err = %v", id, region, err)
+				return
+			}
+			if len(resp.Files) != 2 {
+				errCh <- fmt.Errorf("goroutine %d: got %d files, want 2", id, len(resp.Files))
+				return
+			}
+			if got, want := string(resp.Files[0].Contents), "secret:"+secretURI; got != want {
+				errCh <- fmt.Errorf("goroutine %d: secret content = %q, want %q", id, got, want)
+				return
+			}
+			if got, want := string(resp.Files[1].Contents), "param:"+paramURI; got != want {
+				errCh <- fmt.Errorf("goroutine %d: param content = %q, want %q", id, got, want)
+				return
+			}
+		}(i)
+	}
+
+	close(start)
+	wg.Wait()
+	close(errCh)
+
+	for err := range errCh {
+		t.Error(err)
+	}
+
+	// us-central1 (pre-cached) plus region-{1,2,3,5,6,7,9,10,11} (9 uncached regions)
+	const wantCachedRegions = 10
+	if got := len(server.RegionalSecretClients); got != wantCachedRegions {
+		t.Errorf("len(RegionalSecretClients) = %d, want %d", got, wantCachedRegions)
+	}
+	for region, c := range server.RegionalSecretClients {
+		if c == nil {
+			t.Errorf("RegionalSecretClients[%q] is nil", region)
+		}
+	}
+	if got := len(server.RegionalParameterManagerClients); got != wantCachedRegions {
+		t.Errorf("len(RegionalParameterManagerClients) = %d, want %d", got, wantCachedRegions)
+	}
+	for region, c := range server.RegionalParameterManagerClients {
+		if c == nil {
+			t.Errorf("RegionalParameterManagerClients[%q] is nil", region)
+		}
+	}
+}
+
+func TestHandleMountEventNilRegionalMaps(t *testing.T) {
+	conn := mockCombinedConn(
+		t,
+		&mockSecretServer{
+			accessFn: func(ctx context.Context, req *secretmanagerpb.AccessSecretVersionRequest) (*secretmanagerpb.AccessSecretVersionResponse, error) {
+				return &secretmanagerpb.AccessSecretVersionResponse{
+					Name:    req.Name,
+					Payload: &secretmanagerpb.SecretPayload{Data: []byte("regional-secret")},
+				}, nil
+			},
+		},
+		&mockParameterManagerServer{
+			renderFn: func(ctx context.Context, req *parametermanagerpb.RenderParameterVersionRequest) (*parametermanagerpb.RenderParameterVersionResponse, error) {
+				return &parametermanagerpb.RenderParameterVersionResponse{
+					ParameterVersion: req.Name,
+					RenderedPayload:  []byte("regional-param"),
+				}, nil
+			},
+		},
+	)
+
+	// Intentionally leave RegionalSecretClients and RegionalParameterManagerClients nil.
+	server := &Server{
+		ServerClientOptions: []option.ClientOption{
+			option.WithoutAuthentication(),
+			option.WithGRPCConn(conn),
+		},
+	}
+
+	cfg := &config.MountConfig{
+		Secrets: []*config.Secret{
+			{
+				ResourceName: "projects/project/locations/europe-west1/secrets/test/versions/latest",
+				FileName:     "secret.txt",
+			},
+			{
+				ResourceName: "projects/project/locations/europe-west1/parameters/test/versions/v1",
+				FileName:     "param.txt",
+			},
+		},
+		Permissions: 0644,
+		PodInfo:     &config.PodInfo{Namespace: "default", Name: "test-pod"},
+	}
+
+	resp, err := handleMountEvent(context.Background(), NewFakeCreds(), cfg, server)
+	if err != nil {
+		t.Fatalf("handleMountEvent() with nil regional maps got err = %v, want nil", err)
+	}
+	if len(resp.Files) != 2 {
+		t.Fatalf("got %d files, want 2", len(resp.Files))
+	}
+	if got := string(resp.Files[0].Contents); got != "regional-secret" {
+		t.Errorf("secret content = %q, want %q", got, "regional-secret")
+	}
+	if got := string(resp.Files[1].Contents); got != "regional-param" {
+		t.Errorf("param content = %q, want %q", got, "regional-param")
+	}
+}
+
+func TestHandleMountEventRegionalClientCreationFailure(t *testing.T) {
+	// Invalid credentials file causes NewClient to fail immediately without network I/O.
+	badOpts := []option.ClientOption{
+		option.WithAuthCredentialsFile(option.ServiceAccount, "/nonexistent/path/to/credentials.json"),
+	}
+
+	server := &Server{
+		RegionalSecretClients:           make(map[string]*secretmanager.Client),
+		RegionalParameterManagerClients: make(map[string]*parametermanager.Client),
+		ServerClientOptions:             badOpts,
+	}
+
+	cfg := &config.MountConfig{
+		Secrets: []*config.Secret{
+			{
+				ResourceName: "projects/project/locations/us-east1/secrets/test/versions/latest",
+				FileName:     "secret.txt",
+			},
+			{
+				ResourceName: "projects/project/locations/us-east1/parameters/test/versions/v1",
+				FileName:     "param.txt",
+			},
+		},
+		Permissions: 0644,
+		PodInfo:     &config.PodInfo{Namespace: "default", Name: "test-pod"},
+	}
+
+	_, err := handleMountEvent(context.Background(), NewFakeCreds(), cfg, server)
+	if err == nil {
+		t.Fatalf("handleMountEvent() got nil error, want error when regional client creation fails")
+	}
+	if !strings.Contains(err.Error(), `failed to create regional secret manager client for location "us-east1"`) {
+		t.Errorf("handleMountEvent() err = %v, want secret manager client creation failure", err)
+	}
+	if !strings.Contains(err.Error(), `failed to create regional parameter manager client for location "us-east1"`) {
+		t.Errorf("handleMountEvent() err = %v, want parameter manager client creation failure", err)
+	}
+	if _, ok := server.RegionalSecretClients["us-east1"]; ok {
+		t.Errorf("RegionalSecretClients cached failed nil entry for us-east1")
+	}
+	if _, ok := server.RegionalParameterManagerClients["us-east1"]; ok {
+		t.Errorf("RegionalParameterManagerClients cached failed nil entry for us-east1")
+	}
+}
+
+func TestOrchestratorNilClientReturnsError(t *testing.T) {
+	server := &Server{}
+	callAuth := gax.WithGRPCOptions(grpc.PerRPCCredentials(NewFakeCreds()))
+
+	tests := []struct {
+		name        string
+		resourceURI string
+		wantErrPart string
+	}{
+		{
+			name:        "nil global secret client",
+			resourceURI: "projects/project/secrets/test/versions/latest",
+			wantErrPart: "secret manager client not initialized",
+		},
+		{
+			name:        "nil regional secret client",
+			resourceURI: "projects/project/locations/us-central1/secrets/test/versions/latest",
+			wantErrPart: `secret manager client not initialized for location "us-central1"`,
+		},
+		{
+			name:        "nil global parameter manager client",
+			resourceURI: globalParameterVersion,
+			wantErrPart: "parameter manager client not initialized",
+		},
+		{
+			name:        "nil regional parameter manager client",
+			resourceURI: regionalParameterVersion,
+			wantErrPart: `parameter manager client not initialized for location "us-central1"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ch := make(chan *Resource, 1)
+			var wg sync.WaitGroup
+			wg.Add(1)
+			rf := &resourceFetcher{
+				ResourceURI: tt.resourceURI,
+				FileName:    "out.txt",
+			}
+			rf.Orchestrator(context.Background(), server, &callAuth, ch, &wg)
+			wg.Wait()
+			res := <-ch
+			if res == nil || res.Err == nil {
+				t.Fatalf("Orchestrator() got res = %+v, want non-nil error", res)
+			}
+			if !strings.Contains(res.Err.Error(), tt.wantErrPart) {
+				t.Errorf("Orchestrator() err = %v, want substring %q", res.Err, tt.wantErrPart)
+			}
+		})
+	}
+}
+
+// mockCombinedConn builds a gRPC ClientConn talking to an in-memory server that
+// serves both SecretManagerService and ParameterManager.
+func mockCombinedConn(t testing.TB, sm *mockSecretServer, pm *mockParameterManagerServer) *grpc.ClientConn {
+	t.Helper()
+	l := bufconn.Listen(1024 * 1024)
+	s := grpc.NewServer()
+	secretmanagerpb.RegisterSecretManagerServiceServer(s, sm)
+	parametermanagerpb.RegisterParameterManagerServer(s, pm)
+
+	go func() {
+		if err := s.Serve(l); err != nil {
+			t.Errorf("server error: %v", err)
+		}
+	}()
+
+	conn, err := grpc.NewClient("passthrough:whatever", grpc.WithContextDialer(
+		func(context.Context, string) (net.Conn, error) {
+			return l.Dial()
+		}),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		s.GracefulStop()
+		l.Close()
+		t.Fatalf("failed to dial: %v", err)
+	}
+
+	t.Cleanup(func() {
+		conn.Close()
+		s.GracefulStop()
+		l.Close()
+	})
+	return conn
 }
 
 // mock builds a secretmanager.Client talking to a real in-memory secretmanager

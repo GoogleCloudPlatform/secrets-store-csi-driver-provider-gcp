@@ -240,3 +240,46 @@ func TestGetRegionalParameterManagerClient(t *testing.T) {
 		})
 	}
 }
+
+func TestGetRegionalClientsDoNotMutateClientOptions(t *testing.T) {
+	ctx := context.Background()
+	sentinel1 := option.WithUserAgent("sentinel-1")
+	sentinel2 := option.WithUserAgent("sentinel-2")
+
+	backing := make([]option.ClientOption, 3)
+	backing[0] = option.WithoutAuthentication()
+	backing[1] = sentinel1
+	backing[2] = sentinel2
+	// Slice with spare capacity so an unguarded append would overwrite backing[1..2].
+	opts := backing[:1]
+
+	origSM := newSMRegionalClientFunc
+	origSMREST := newSMRegionalRESTClientFunc
+	origPM := newPMRegionalClientFunc
+	t.Cleanup(func() {
+		newSMRegionalClientFunc = origSM
+		newSMRegionalRESTClientFunc = origSMREST
+		newPMRegionalClientFunc = origPM
+		vars.SetUniverseDomain(vars.DefaultUniverseDomain)
+	})
+
+	newSMRegionalClientFunc = func(ctx context.Context, _ ...option.ClientOption) (*secretmanager.Client, error) {
+		return nil, fmt.Errorf("noop")
+	}
+	newSMRegionalRESTClientFunc = func(ctx context.Context, _ ...option.ClientOption) (*secretmanager.Client, error) {
+		return nil, fmt.Errorf("noop")
+	}
+	newPMRegionalClientFunc = func(ctx context.Context, _ ...option.ClientOption) (*parametermanager.Client, error) {
+		return nil, fmt.Errorf("noop")
+	}
+
+	_ = GetRegionalSecretManagerClient(ctx, "us-central1", opts)
+	_ = GetRegionalParameterManagerClient(ctx, "us-central1", opts)
+
+	vars.SetUniverseDomain("apis-tpczero.goog")
+	_ = GetRegionalSecretManagerClient(ctx, "u-us-prp1", opts)
+
+	if backing[1] != sentinel1 || backing[2] != sentinel2 {
+		t.Errorf("caller clientOptions backing array was mutated: backing[1]=%v, backing[2]=%v", backing[1], backing[2])
+	}
+}

@@ -36,7 +36,9 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 	if !vars.IsDefaultUniverse() {
 		universeDomain := vars.GetUniverseDomain()
 		endpoint := fmt.Sprintf("secretmanager.%s:443", universeDomain)
-		allOpts := append(clientOptions, option.WithUniverseDomain(universeDomain), option.WithEndpoint(endpoint))
+		allOpts := make([]option.ClientOption, 0, len(clientOptions)+2)
+		allOpts = append(allOpts, clientOptions...)
+		allOpts = append(allOpts, option.WithUniverseDomain(universeDomain), option.WithEndpoint(endpoint))
 		regionalClient, err := newSMRegionalRESTClientFunc(ctx, allOpts...)
 		if err != nil {
 			klog.ErrorS(err, "failed to create regional REST secret manager client for region", "region", region, "universeDomain", universeDomain)
@@ -47,7 +49,9 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 
 	// See https://pkg.go.dev/cloud.google.com/go#hdr-Client_Options
 	regionalEndpoint := fmt.Sprintf("secretmanager.%s.rep.googleapis.com:443", region)
-	allOpts := append(clientOptions, option.WithEndpoint(regionalEndpoint))
+	allOpts := make([]option.ClientOption, 0, len(clientOptions)+1)
+	allOpts = append(allOpts, clientOptions...)
+	allOpts = append(allOpts, option.WithEndpoint(regionalEndpoint))
 	regionalClient, err := newSMRegionalClientFunc(ctx, allOpts...)
 
 	if err != nil {
@@ -60,7 +64,9 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 func GetRegionalParameterManagerClient(ctx context.Context, region string, clientOptions []option.ClientOption) *parametermanager.Client {
 	// See https://pkg.go.dev/cloud.google.com/go#hdr-Client_Options
 	regionalEndpoint := fmt.Sprintf("parametermanager.%s.rep.googleapis.com:443", region)
-	allOpts := append(clientOptions, option.WithEndpoint(regionalEndpoint))
+	allOpts := make([]option.ClientOption, 0, len(clientOptions)+1)
+	allOpts = append(allOpts, clientOptions...)
+	allOpts = append(allOpts, option.WithEndpoint(regionalEndpoint))
 	regionalClient, err := newPMRegionalClientFunc(ctx, allOpts...)
 	if err != nil {
 		klog.ErrorS(err, "failed to create parameter manager client for region", region)

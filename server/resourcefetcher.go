@@ -58,7 +58,11 @@ func (r *resourceFetcher) Orchestrator(ctx context.Context, s *Server, authOptio
 		if len(location) == 0 {
 			smClient = s.SecretClient
 		} else {
-			smClient = s.RegionalSecretClients[location]
+			smClient = s.getRegionalSecretClient(location)
+		}
+		if smClient == nil {
+			resultChan <- getErrorResource(r.ResourceURI, r.FileName, r.Path, fmt.Errorf("secret manager client not initialized for location %q", location))
+			return
 		}
 		r.MetricName = "secretmanager_access_secret_version_requests"
 		r.FetchSecrets(ctx, authOption, smClient, resultChan)
@@ -73,7 +77,11 @@ func (r *resourceFetcher) Orchestrator(ctx context.Context, s *Server, authOptio
 		if len(location) == 0 {
 			pmClient = s.ParameterManagerClient
 		} else {
-			pmClient = s.RegionalParameterManagerClients[location]
+			pmClient = s.getRegionalParameterManagerClient(location)
+		}
+		if pmClient == nil {
+			resultChan <- getErrorResource(r.ResourceURI, r.FileName, r.Path, fmt.Errorf("parameter manager client not initialized for location %q", location))
+			return
 		}
 		r.MetricName = "parametermanager_render_parameter_version_requests"
 		r.FetchParameterVersions(ctx, authOption, pmClient, resultChan)
