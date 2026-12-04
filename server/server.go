@@ -53,6 +53,62 @@ type Server struct {
 	RegionalSecretClients           map[string]*secretmanager.Client
 	RegionalParameterManagerClients map[string]*parametermanager.Client
 	ServerClientOptions             []option.ClientOption
+
+	regionalClientsMu sync.RWMutex
+}
+
+func (s *Server) getRegionalSecretClient(location string) *secretmanager.Client {
+	s.regionalClientsMu.RLock()
+	defer s.regionalClientsMu.RUnlock()
+	return s.RegionalSecretClients[location]
+}
+
+func (s *Server) getOrCreateRegionalSecretClient(ctx context.Context, location string) *secretmanager.Client {
+	if client := s.getRegionalSecretClient(location); client != nil {
+		return client
+	}
+
+	s.regionalClientsMu.Lock()
+	defer s.regionalClientsMu.Unlock()
+
+	if client := s.RegionalSecretClients[location]; client != nil {
+		return client
+	}
+	if s.RegionalSecretClients == nil {
+		s.RegionalSecretClients = make(map[string]*secretmanager.Client)
+	}
+	client := util.GetRegionalSecretManagerClient(ctx, location, s.ServerClientOptions)
+	if client != nil {
+		s.RegionalSecretClients[location] = client
+	}
+	return client
+}
+
+func (s *Server) getRegionalParameterManagerClient(location string) *parametermanager.Client {
+	s.regionalClientsMu.RLock()
+	defer s.regionalClientsMu.RUnlock()
+	return s.RegionalParameterManagerClients[location]
+}
+
+func (s *Server) getOrCreateRegionalParameterManagerClient(ctx context.Context, location string) *parametermanager.Client {
+	if client := s.getRegionalParameterManagerClient(location); client != nil {
+		return client
+	}
+
+	s.regionalClientsMu.Lock()
+	defer s.regionalClientsMu.Unlock()
+
+	if client := s.RegionalParameterManagerClients[location]; client != nil {
+		return client
+	}
+	if s.RegionalParameterManagerClients == nil {
+		s.RegionalParameterManagerClients = make(map[string]*parametermanager.Client)
+	}
+	client := util.GetRegionalParameterManagerClient(ctx, location, s.ServerClientOptions)
+	if client != nil {
+		s.RegionalParameterManagerClients[location] = client
+	}
+	return client
 }
 
 // Keeping it separate as same resource name can be used to
@@ -135,9 +191,14 @@ func handleMountEvent(ctx context.Context, creds credentials.PerRPCCredentials, 
 				continue
 			}
 			if location != "" {
-				_, ok := s.RegionalSecretClients[location]
-				if !ok {
-					s.RegionalSecretClients[location] = util.GetRegionalSecretManagerClient(ctx, location, s.ServerClientOptions)
+				if client := s.getOrCreateRegionalSecretClient(ctx, location); client == nil {
+					resultMap[resourceIdentity{secret.ResourceName, secret.FileName, secret.Path}] = getErrorResource(
+						secret.ResourceName,
+						secret.FileName,
+						secret.Path,
+						fmt.Errorf("failed to create regional secret manager client for location %q", location),
+					)
+					continue
 				}
 			}
 		} else if util.IsParameterManagerResource(secret.ResourceName) {
@@ -156,9 +217,14 @@ func handleMountEvent(ctx context.Context, creds credentials.PerRPCCredentials, 
 				continue
 			}
 			if location != "" {
-				_, ok := s.RegionalParameterManagerClients[location]
-				if !ok {
-					s.RegionalParameterManagerClients[location] = util.GetRegionalParameterManagerClient(ctx, location, s.ServerClientOptions)
+				if client := s.getOrCreateRegionalParameterManagerClient(ctx, location); client == nil {
+					resultMap[resourceIdentity{secret.ResourceName, secret.FileName, secret.Path}] = getErrorResource(
+						secret.ResourceName,
+						secret.FileName,
+						secret.Path,
+						fmt.Errorf("failed to create regional parameter manager client for location %q", location),
+					)
+					continue
 				}
 			}
 		} else {
