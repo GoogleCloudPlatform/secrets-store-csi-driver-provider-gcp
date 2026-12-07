@@ -6,6 +6,20 @@ All notable changes to secrets-store-csi-driver-provider-gcp will be documented 
 
 None
 
+## v1.22.0
+
+Images:
+
+* `asia-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin:v1.22.0`
+* `europe-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin:v1.22.0`
+* `us-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin:v1.22.0`
+
+Digest: `sha256:5e40fa1cd758a7fc0c3f2fdb320f68a6f71c1fa91a7acf7b31b148c891f341cf`
+
+### Changes & Security Fixes
+
+* fix: synchronize concurrent access to regional client maps (#698)
+
 ## v1.21.0
 
 Images:
