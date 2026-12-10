@@ -120,3 +120,29 @@ func TestGkeWorkloadIdentityEnvVars(t *testing.T) {
 		})
 	}
 }
+
+func TestTokenSourceAllowProviderADC(t *testing.T) {
+	c := &Client{}
+
+	t.Run("rejects provider-adc when ALLOW_PROVIDER_ADC=false", func(t *testing.T) {
+		t.Setenv("ALLOW_PROVIDER_ADC", "false")
+		ts, err := c.TokenSource(context.Background(), &config.MountConfig{AuthProviderADC: true})
+		if err == nil {
+			t.Fatalf("TokenSource() err = nil, want error (got ts=%v)", ts)
+		}
+		if ts != nil {
+			t.Errorf("TokenSource() = %v, want nil", ts)
+		}
+	})
+
+	t.Run("fails closed when ALLOW_PROVIDER_ADC is invalid", func(t *testing.T) {
+		t.Setenv("ALLOW_PROVIDER_ADC", "not-a-bool")
+		ts, err := c.TokenSource(context.Background(), &config.MountConfig{AuthProviderADC: true})
+		if err == nil {
+			t.Fatalf("TokenSource() err = nil, want error (got ts=%v)", ts)
+		}
+		if ts != nil {
+			t.Errorf("TokenSource() = %v, want nil", ts)
+		}
+	})
+}

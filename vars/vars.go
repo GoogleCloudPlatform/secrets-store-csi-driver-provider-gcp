@@ -190,6 +190,12 @@ var AllowNodepublishSecretRef = EnvVar{
 	isRequired:   false,
 }
 
+var AllowProviderADC = EnvVar{
+	envVarName:   "ALLOW_PROVIDER_ADC",
+	defaultValue: "true",
+	isRequired:   false,
+}
+
 var Project = EnvVar{
 	envVarName:   "PROJECT",
 	defaultValue: "",

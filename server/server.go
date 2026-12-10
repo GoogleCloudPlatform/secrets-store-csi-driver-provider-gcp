@@ -147,6 +147,10 @@ func (s *Server) Mount(ctx context.Context, req *v1alpha1.MountRequest) (*v1alph
 		klog.ErrorS(err, "unable to obtain auth for mount", "pod", klog.ObjectRef{Namespace: cfg.PodInfo.Namespace, Name: cfg.PodInfo.Name})
 		return nil, status.Error(codes.PermissionDenied, fmt.Sprintf("unable to obtain auth for mount: %v", err))
 	}
+	if ts == nil {
+		klog.ErrorS(nil, "unable to obtain auth for mount: nil token source", "pod", klog.ObjectRef{Namespace: cfg.PodInfo.Namespace, Name: cfg.PodInfo.Name})
+		return nil, status.Error(codes.PermissionDenied, "unable to obtain auth for mount: nil token source")
+	}
 
 	// Build a grpc credentials.PerRPCCredentials using
 	// the grpc google.golang.org/grpc/credentials/oauth package, not to be

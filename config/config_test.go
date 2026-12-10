@@ -534,6 +534,98 @@ func TestParseWithRestrictedNodePublishRef(t *testing.T) {
 	}
 }
 
+func TestParseAllowProviderADC(t *testing.T) {
+	baseAttrs := func(authField string) string {
+		return `{
+			"secrets": "- resourceName: \"projects/project/secrets/test/versions/latest\"\n  fileName: \"good1.txt\"\n",
+			"csi.storage.k8s.io/pod.namespace": "default",
+			"csi.storage.k8s.io/pod.name": "mypod",
+			"csi.storage.k8s.io/pod.uid": "123",
+			"csi.storage.k8s.io/serviceAccount.name": "mysa"` + authField + `
+		}`
+	}
+
+	tests := []struct {
+		name             string
+		setEnv           bool
+		allowProviderADC string
+		authField        string
+		wantErr          bool
+		wantPodADC       bool
+		wantProvADC      bool
+	}{
+		{
+			name:             "ALLOW_PROVIDER_ADC=false rejects provider-adc",
+			setEnv:           true,
+			allowProviderADC: "false",
+			authField:        `, "auth": "provider-adc"`,
+			wantErr:          true,
+		},
+		{
+			name:             "ALLOW_PROVIDER_ADC=false still allows pod-adc",
+			setEnv:           true,
+			allowProviderADC: "false",
+			authField:        `, "auth": "pod-adc"`,
+			wantErr:          false,
+			wantPodADC:       true,
+		},
+		{
+			name:             "ALLOW_PROVIDER_ADC=false still defaults omitted auth to pod-adc",
+			setEnv:           true,
+			allowProviderADC: "false",
+			authField:        "",
+			wantErr:          false,
+			wantPodADC:       true,
+		},
+		{
+			name:             "ALLOW_PROVIDER_ADC=true allows provider-adc",
+			setEnv:           true,
+			allowProviderADC: "true",
+			authField:        `, "auth": "provider-adc"`,
+			wantErr:          false,
+			wantProvADC:      true,
+		},
+		{
+			name:        "unset ALLOW_PROVIDER_ADC defaults to allowing provider-adc",
+			setEnv:      false,
+			authField:   `, "auth": "provider-adc"`,
+			wantErr:     false,
+			wantProvADC: true,
+		},
+		{
+			name:             "invalid ALLOW_PROVIDER_ADC fails closed for provider-adc",
+			setEnv:           true,
+			allowProviderADC: "not-a-bool",
+			authField:        `, "auth": "provider-adc"`,
+			wantErr:          true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.setEnv {
+				t.Setenv("ALLOW_PROVIDER_ADC", tc.allowProviderADC)
+			}
+			got, err := Parse(&MountParams{
+				Attributes:  baseAttrs(tc.authField),
+				KubeSecrets: "{}",
+				TargetPath:  "/tmp/foo",
+				Permissions: 0600,
+			})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Parse() err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if got.AuthPodADC != tc.wantPodADC || got.AuthProviderADC != tc.wantProvADC {
+				t.Errorf("Parse() auth flags = (pod=%v, provider=%v), want (pod=%v, provider=%v)",
+					got.AuthPodADC, got.AuthProviderADC, tc.wantPodADC, tc.wantProvADC)
+			}
+		})
+	}
+}
+
 func int32Ptr(i int32) *int32 {
 	return &i
 }

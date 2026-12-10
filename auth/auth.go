@@ -87,6 +87,13 @@ func (c *Client) TokenSource(ctx context.Context, cfg *config.MountConfig) (oaut
 	}
 
 	if cfg.AuthProviderADC {
+		allowProviderADC, err := vars.AllowProviderADC.GetBooleanValue()
+		if err != nil {
+			return nil, fmt.Errorf("failed to get ALLOW_PROVIDER_ADC flag: %w", err)
+		}
+		if !allowProviderADC {
+			return nil, errors.New("provider-adc auth is disabled")
+		}
 		return google.DefaultTokenSource(ctx, cloudScope)
 	}
 
@@ -94,6 +101,9 @@ func (c *Client) TokenSource(ctx context.Context, cfg *config.MountConfig) (oaut
 		token, err := c.Token(ctx, cfg)
 		if err != nil {
 			return nil, fmt.Errorf("unable to obtain workload identity auth: %v", err)
+		}
+		if token == nil {
+			return nil, errors.New("unable to obtain workload identity auth: empty token")
 		}
 		return oauth2.StaticTokenSource(token), nil
 	}
