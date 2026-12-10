@@ -60,6 +60,47 @@ func TestExtractLocationFromSecretResource(t *testing.T) {
 			wantErr:       true,
 			wantErrSubstr: "Invalid secret resource name",
 		},
+		{
+			name:         "valid_tpc_regional_secret",
+			resource:     "projects/my-project/locations/u-us-prp1/secrets/my-secret/versions/1",
+			wantLocation: "u-us-prp1",
+			wantErr:      false,
+		},
+		{
+			name:          "invalid_location_with_hash_char",
+			resource:      "projects/my-project/locations/us-central1#extra/secrets/my-secret/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid secret resource name",
+		},
+		{
+			name:          "invalid_location_with_query_char",
+			resource:      "projects/my-project/locations/us-central1?foo/secrets/my-secret/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid secret resource name",
+		},
+		{
+			name:          "invalid_location_with_at_char",
+			resource:      "projects/my-project/locations/user@us-central1/secrets/my-secret/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid secret resource name",
+		},
+		{
+			name:          "invalid_unanchored_prefix",
+			resource:      "prefix/projects/my-project/locations/us-central1/secrets/my-secret/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid secret resource name",
+		},
+		{
+			name:          "invalid_unanchored_global_prefix",
+			resource:      "prefix/projects/my-project/secrets/my-secret/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid secret resource name",
+		},
 	}
 
 	for _, tt := range tests {
@@ -132,6 +173,27 @@ func TestExtractLocationFromParameterManagerResource(t *testing.T) {
 		{
 			name:          "secret_manager_resource_passed_as_parameter",
 			resource:      "projects/my-project/secrets/my-secret/versions/latest",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid parameter resource name",
+		},
+		{
+			name:          "invalid_parameter_location_with_hash_char",
+			resource:      "projects/my-project/locations/us-central1#extra/parameters/my-param/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid parameter resource name",
+		},
+		{
+			name:          "invalid_parameter_unanchored_prefix",
+			resource:      "prefix/projects/my-project/locations/us-central1/parameters/my-param/versions/1",
+			wantLocation:  "",
+			wantErr:       true,
+			wantErrSubstr: "Invalid parameter resource name",
+		},
+		{
+			name:          "invalid_global_parameter_unanchored_prefix",
+			resource:      "prefix/projects/my-project/locations/global/parameters/my-param/versions/1",
 			wantLocation:  "",
 			wantErr:       true,
 			wantErrSubstr: "Invalid parameter resource name",

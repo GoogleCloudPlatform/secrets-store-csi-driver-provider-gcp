@@ -16,13 +16,14 @@
 package util
 
 const (
-	locationLengthLimit = 30 // Maximum length of location is string is 30
+	locationLengthLimit = 30 // Maximum length of location string is 30
+	locationRegex       = "^[a-z0-9-]+$"
 	// #nosec G101 - Not actually hardcoded credentials
-	regionalSecretRegex = "projects/([^/]+)/locations/([^/]+)/secrets/([^/]+)/versions/([^/]+)$"
+	regionalSecretRegex = "^projects/([^/]+)/locations/([a-z0-9-]+)/secrets/([^/]+)/versions/([^/]+)$"
 	// #nosec G101 - Not actually hardcoded credentials
-	globalSecretRegex = "projects/([^/]+)/secrets/([^/]+)/versions/([^/]+)$"
+	globalSecretRegex = "^projects/([^/]+)/secrets/([^/]+)/versions/([^/]+)$"
 	// #nosec G101 - Not actually hardcoded credentials
-	globalParameterVersionRegex = "projects/([^/]+)/locations/global/parameters/([^/]+)/versions/([^/]+)$"
+	globalParameterVersionRegex = "^projects/([^/]+)/locations/global/parameters/([^/]+)/versions/([^/]+)$"
 	// #nosec G101 - Not actually hardcoded credentials
-	regionalParameterVersionRegex = "projects/([^/]+)/locations/([^/]+)/parameters/([^/]+)/versions/([^/]+)$"
+	regionalParameterVersionRegex = "^projects/([^/]+)/locations/([a-z0-9-]+)/parameters/([^/]+)/versions/([^/]+)$"
 )

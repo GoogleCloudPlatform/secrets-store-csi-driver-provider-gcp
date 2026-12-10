@@ -329,3 +329,56 @@ func TestGetRegionalClientsEnforceWithoutAuthentication(t *testing.T) {
 		t.Errorf("expected WithoutAuthentication option on all regional clients, got sm=%v smREST=%v pm=%v", smNoAuth, smRESTNoAuth, pmNoAuth)
 	}
 }
+
+func TestGetRegionalClientsRejectInvalidRegion(t *testing.T) {
+	ctx := context.Background()
+	origSM := newSMRegionalClientFunc
+	origSMREST := newSMRegionalRESTClientFunc
+	origPM := newPMRegionalClientFunc
+	t.Cleanup(func() {
+		newSMRegionalClientFunc = origSM
+		newSMRegionalRESTClientFunc = origSMREST
+		newPMRegionalClientFunc = origPM
+		vars.SetUniverseDomain(vars.DefaultUniverseDomain)
+	})
+
+	newSMRegionalClientFunc = func(context.Context, ...option.ClientOption) (*secretmanager.Client, error) {
+		t.Fatal("newSMRegionalClientFunc should not be called for invalid region")
+		return nil, nil
+	}
+	newSMRegionalRESTClientFunc = func(context.Context, ...option.ClientOption) (*secretmanager.Client, error) {
+		t.Fatal("newSMRegionalRESTClientFunc should not be called for invalid region")
+		return nil, nil
+	}
+	newPMRegionalClientFunc = func(context.Context, ...option.ClientOption) (*parametermanager.Client, error) {
+		t.Fatal("newPMRegionalClientFunc should not be called for invalid region")
+		return nil, nil
+	}
+
+	invalidRegions := []string{
+		"",
+		"us-central1#extra",
+		"us-central1?foo",
+		"user@us-central1",
+		"us.central1",
+		"us-central1:443",
+		"us_central1",
+		"US-CENTRAL1",
+		"us-central1/extra",
+		"averylonglocationnamethatexceedsthelimitallowed",
+	}
+
+	for _, region := range invalidRegions {
+		vars.SetUniverseDomain(vars.DefaultUniverseDomain)
+		if c := GetRegionalSecretManagerClient(ctx, region, nil); c != nil {
+			t.Errorf("GetRegionalSecretManagerClient(%q) = non-nil, want nil", region)
+		}
+		if c := GetRegionalParameterManagerClient(ctx, region, nil); c != nil {
+			t.Errorf("GetRegionalParameterManagerClient(%q) = non-nil, want nil", region)
+		}
+		vars.SetUniverseDomain("apis-tpczero.goog")
+		if c := GetRegionalSecretManagerClient(ctx, region, nil); c != nil {
+			t.Errorf("GetRegionalSecretManagerClient(%q) in TPC = non-nil, want nil", region)
+		}
+	}
+}

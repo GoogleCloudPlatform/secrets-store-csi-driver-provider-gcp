@@ -33,6 +33,11 @@ var newSMRegionalRESTClientFunc = secretmanager.NewRESTClient
 var newPMRegionalClientFunc = parametermanager.NewClient
 
 func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOptions []option.ClientOption) *secretmanager.Client {
+	if !IsValidLocation(region) {
+		klog.ErrorS(nil, "invalid regional location for secret manager client", "region", region)
+		return nil
+	}
+
 	if !vars.IsDefaultUniverse() {
 		universeDomain := vars.GetUniverseDomain()
 		endpoint := fmt.Sprintf("secretmanager.%s:443", universeDomain)
@@ -66,6 +71,11 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 }
 
 func GetRegionalParameterManagerClient(ctx context.Context, region string, clientOptions []option.ClientOption) *parametermanager.Client {
+	if !IsValidLocation(region) {
+		klog.ErrorS(nil, "invalid regional location for parameter manager client", "region", region)
+		return nil
+	}
+
 	// See https://pkg.go.dev/cloud.google.com/go#hdr-Client_Options
 	regionalEndpoint := fmt.Sprintf("parametermanager.%s.rep.googleapis.com:443", region)
 	allOpts := make([]option.ClientOption, 0, len(clientOptions)+2)
