@@ -36,7 +36,10 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 	if !vars.IsDefaultUniverse() {
 		universeDomain := vars.GetUniverseDomain()
 		endpoint := fmt.Sprintf("secretmanager.%s:443", universeDomain)
-		allOpts := make([]option.ClientOption, 0, len(clientOptions)+2)
+		allOpts := make([]option.ClientOption, 0, len(clientOptions)+3)
+		// Ensure shared regional clients never implicitly fall back to ambient ADC;
+		// authentication is supplied per RPC.
+		allOpts = append(allOpts, option.WithoutAuthentication())
 		allOpts = append(allOpts, clientOptions...)
 		allOpts = append(allOpts, option.WithUniverseDomain(universeDomain), option.WithEndpoint(endpoint))
 		regionalClient, err := newSMRegionalRESTClientFunc(ctx, allOpts...)
@@ -49,7 +52,8 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 
 	// See https://pkg.go.dev/cloud.google.com/go#hdr-Client_Options
 	regionalEndpoint := fmt.Sprintf("secretmanager.%s.rep.googleapis.com:443", region)
-	allOpts := make([]option.ClientOption, 0, len(clientOptions)+1)
+	allOpts := make([]option.ClientOption, 0, len(clientOptions)+2)
+	allOpts = append(allOpts, option.WithoutAuthentication())
 	allOpts = append(allOpts, clientOptions...)
 	allOpts = append(allOpts, option.WithEndpoint(regionalEndpoint))
 	regionalClient, err := newSMRegionalClientFunc(ctx, allOpts...)
@@ -64,7 +68,8 @@ func GetRegionalSecretManagerClient(ctx context.Context, region string, clientOp
 func GetRegionalParameterManagerClient(ctx context.Context, region string, clientOptions []option.ClientOption) *parametermanager.Client {
 	// See https://pkg.go.dev/cloud.google.com/go#hdr-Client_Options
 	regionalEndpoint := fmt.Sprintf("parametermanager.%s.rep.googleapis.com:443", region)
-	allOpts := make([]option.ClientOption, 0, len(clientOptions)+1)
+	allOpts := make([]option.ClientOption, 0, len(clientOptions)+2)
+	allOpts = append(allOpts, option.WithoutAuthentication())
 	allOpts = append(allOpts, clientOptions...)
 	allOpts = append(allOpts, option.WithEndpoint(regionalEndpoint))
 	regionalClient, err := newPMRegionalClientFunc(ctx, allOpts...)

@@ -151,6 +151,15 @@ func Parse(in *MountParams) (*MountConfig, error) {
 
 	switch attrib["auth"] {
 	case "provider-adc":
+		allowProviderADC, err := vars.AllowProviderADC.GetBooleanValue()
+		if err != nil {
+			klog.ErrorS(err, "failed to get ALLOW_PROVIDER_ADC flag", "pod", podInfo)
+			return nil, fmt.Errorf("failed to get ALLOW_PROVIDER_ADC flag: %w", err)
+		}
+		if !allowProviderADC {
+			klog.InfoS("provider-adc auth is disabled by ALLOW_PROVIDER_ADC", "pod", podInfo)
+			return nil, errors.New("provider-adc auth is disabled")
+		}
 		if out.AuthNodePublishSecret {
 			klog.InfoS("attempting to set both nodePublishSecretRef and provider-adc auth. For details consult https://github.com/GoogleCloudPlatform/secrets-store-csi-driver-provider-gcp/blob/main/docs/authentication.md", "pod", podInfo)
 			return nil, fmt.Errorf("attempting to set both nodePublishSecretRef and provider-adc auth")

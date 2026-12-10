@@ -283,3 +283,49 @@ func TestGetRegionalClientsDoNotMutateClientOptions(t *testing.T) {
 		t.Errorf("caller clientOptions backing array was mutated: backing[1]=%v, backing[2]=%v", backing[1], backing[2])
 	}
 }
+
+func TestGetRegionalClientsEnforceWithoutAuthentication(t *testing.T) {
+	ctx := context.Background()
+	noAuthType := fmt.Sprintf("%T", option.WithoutAuthentication())
+	hasNoAuth := func(opts []option.ClientOption) bool {
+		for _, opt := range opts {
+			if fmt.Sprintf("%T", opt) == noAuthType {
+				return true
+			}
+		}
+		return false
+	}
+
+	origSM := newSMRegionalClientFunc
+	origSMREST := newSMRegionalRESTClientFunc
+	origPM := newPMRegionalClientFunc
+	t.Cleanup(func() {
+		newSMRegionalClientFunc = origSM
+		newSMRegionalRESTClientFunc = origSMREST
+		newPMRegionalClientFunc = origPM
+		vars.SetUniverseDomain(vars.DefaultUniverseDomain)
+	})
+
+	var smNoAuth, smRESTNoAuth, pmNoAuth bool
+	newSMRegionalClientFunc = func(_ context.Context, opts ...option.ClientOption) (*secretmanager.Client, error) {
+		smNoAuth = hasNoAuth(opts)
+		return nil, fmt.Errorf("noop")
+	}
+	newSMRegionalRESTClientFunc = func(_ context.Context, opts ...option.ClientOption) (*secretmanager.Client, error) {
+		smRESTNoAuth = hasNoAuth(opts)
+		return nil, fmt.Errorf("noop")
+	}
+	newPMRegionalClientFunc = func(_ context.Context, opts ...option.ClientOption) (*parametermanager.Client, error) {
+		pmNoAuth = hasNoAuth(opts)
+		return nil, fmt.Errorf("noop")
+	}
+
+	_ = GetRegionalSecretManagerClient(ctx, "us-central1", nil)
+	_ = GetRegionalParameterManagerClient(ctx, "us-central1", nil)
+	vars.SetUniverseDomain("apis-tpczero.goog")
+	_ = GetRegionalSecretManagerClient(ctx, "u-us-prp1", nil)
+
+	if !smNoAuth || !smRESTNoAuth || !pmNoAuth {
+		t.Errorf("expected WithoutAuthentication option on all regional clients, got sm=%v smREST=%v pm=%v", smNoAuth, smRESTNoAuth, pmNoAuth)
+	}
+}

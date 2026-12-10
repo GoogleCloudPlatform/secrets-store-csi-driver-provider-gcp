@@ -335,3 +335,58 @@ func TestEndpointResolutionByUniverse(t *testing.T) {
 		})
 	}
 }
+
+func TestAllowProviderADC(t *testing.T) {
+	tests := []struct {
+		name    string
+		setEnv  bool
+		envVal  string
+		want    bool
+		wantErr bool
+	}{
+		{
+			name:   "defaults to true when unset",
+			setEnv: false,
+			want:   true,
+		},
+		{
+			name:   "returns true when set to true",
+			setEnv: true,
+			envVal: "true",
+			want:   true,
+		},
+		{
+			name:   "returns false when set to false",
+			setEnv: true,
+			envVal: "false",
+			want:   false,
+		},
+		{
+			name:    "returns error when set to invalid boolean",
+			setEnv:  true,
+			envVal:  "not_a_bool",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ALLOW_PROVIDER_ADC", "")
+			os.Unsetenv("ALLOW_PROVIDER_ADC")
+			if tc.setEnv {
+				t.Setenv("ALLOW_PROVIDER_ADC", tc.envVal)
+			}
+
+			got, err := AllowProviderADC.GetBooleanValue()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("AllowProviderADC.GetBooleanValue() err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if got != tc.want {
+				t.Errorf("AllowProviderADC.GetBooleanValue() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
