@@ -65,6 +65,16 @@ func TestIsSecretResource(t *testing.T) {
 			resource: "this-is-not-a-resource-string",
 			want:     false,
 		},
+		{
+			name:     "invalid - location with special characters",
+			resource: "projects/my-project/locations/us-central1#extra/secrets/my-secret/versions/1",
+			want:     false,
+		},
+		{
+			name:     "invalid - unanchored prefix",
+			resource: "prefix/projects/my-project/locations/us-central1/secrets/my-secret/versions/1",
+			want:     false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -134,6 +144,16 @@ func TestIsParameterManagerResource(t *testing.T) {
 		{
 			name:     "invalid - random string",
 			resource: "this-is-not-a-resource-string",
+			want:     false,
+		},
+		{
+			name:     "invalid - location with special characters",
+			resource: "projects/my-project/locations/us-central1#extra/parameters/my-param/versions/1",
+			want:     false,
+		},
+		{
+			name:     "invalid - unanchored prefix",
+			resource: "prefix/projects/my-project/locations/us-central1/parameters/my-param/versions/1",
 			want:     false,
 		},
 		{

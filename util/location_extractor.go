@@ -22,6 +22,15 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+var locationRegexp = regexp.MustCompile(locationRegex)
+
+// IsValidLocation reports whether location is a non-empty GCP regional location
+// identifier containing only lowercase ASCII letters, digits, and hyphens within
+// locationLengthLimit.
+func IsValidLocation(location string) bool {
+	return len(location) > 0 && len(location) <= locationLengthLimit && locationRegexp.MatchString(location)
+}
+
 // ExtractLocationFromSecretResource returns location from the secret resource if the resource is in format "projects/<project_id>/locations/<location_id>/..."
 // returns "" for global secret resource.
 func ExtractLocationFromSecretResource(resource string) (string, error) {

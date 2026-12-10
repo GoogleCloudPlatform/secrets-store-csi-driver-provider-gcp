@@ -413,8 +413,12 @@ func TestHandleMountEventsSMInvalidLocations(t *testing.T) {
 	cfg := &config.MountConfig{
 		Secrets: []*config.Secret{
 			{
-				ResourceName: "projects/project/locations/very_very_very_very_very_very_very_very_long_location/secrets/test/versions/latest",
+				ResourceName: "projects/project/locations/very-very-very-very-very-very-very-very-long-location/secrets/test/versions/latest",
 				FileName:     "good1.txt",
+			},
+			{
+				ResourceName: "projects/project/locations/us-central1#extra/secrets/test/versions/latest",
+				FileName:     "good2.txt",
 			},
 			{
 				ResourceName: "projects/project/locations/split/location/secrets/test/versions/latest",
@@ -448,8 +452,12 @@ func TestHandleMountEventsPMInvalidLocations(t *testing.T) {
 	cfg := &config.MountConfig{
 		Secrets: []*config.Secret{
 			{
-				ResourceName: "projects/project/locations/very_very_very_very_very_very_very_very_long_location/parameters/test/versions/parameterVersionId",
+				ResourceName: "projects/project/locations/very-very-very-very-very-very-very-very-long-location/parameters/test/versions/parameterVersionId",
 				FileName:     "pm_good1.txt",
+			},
+			{
+				ResourceName: "projects/project/locations/us-central1#extra/parameters/test/versions/parameterVersionId",
+				FileName:     "pm_good2.txt",
 			},
 			{
 				ResourceName: "projects/project/locations/split/location/parameters/test/versions/latest",
