@@ -9,6 +9,12 @@ image:
   pullPolicy: IfNotPresent
   hash: sha256:5e40fa1cd758a7fc0c3f2fdb320f68a6f71c1fa91a7acf7b31b148c891f341cf
 
+initContainer:
+  image:
+    repository: busybox
+    tag: latest
+    pullPolicy: IfNotPresent
+
 app: csi-secrets-store-provider-gcp
 
 podAnnotations: {}
