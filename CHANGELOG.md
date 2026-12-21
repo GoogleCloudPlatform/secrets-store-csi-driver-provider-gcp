@@ -6,6 +6,22 @@ All notable changes to secrets-store-csi-driver-provider-gcp will be documented 
 
 None
 
+## v1.23.0
+
+Images:
+
+* `asia-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin:v1.23.0`
+* `europe-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin:v1.23.0`
+* `us-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin:v1.23.0`
+
+Digest: `sha256:8a96803c9f827c19ab313ca36f7defadd9f0440d2d9f402beab612aa9a621ac6`
+
+### Changes & Security Fixes
+
+* build(deps): bump golang to 1.27.5 and golang.org/x/net (#703)
+* fix: validate regional locations in resource regexes (#702)
+* feat: add ALLOW_PROVIDER_ADC env var and harden auth handling (#701)
+
 ## v1.22.0
 
 Images:
