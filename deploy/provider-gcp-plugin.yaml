@@ -83,7 +83,7 @@ spec:
       hostIPC: false
       containers:
         - name: provider
-          image: us-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin@sha256:5e40fa1cd758a7fc0c3f2fdb320f68a6f71c1fa91a7acf7b31b148c891f341cf
+          image: us-docker.pkg.dev/secretmanager-csi/secrets-store-csi-driver-provider-gcp/plugin@sha256:8a96803c9f827c19ab313ca36f7defadd9f0440d2d9f402beab612aa9a621ac6
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
