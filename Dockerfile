@@ -1,4 +1,4 @@
-FROM golang:1.27.4 AS build-env
+FROM golang:1.27.5 AS build-env
 
 ARG TARGETARCH
 ARG VERSION=dev
